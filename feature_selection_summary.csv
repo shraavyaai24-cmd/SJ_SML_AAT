@@ -1,0 +1,12 @@
+,Correlation filter,Stepwise AIC,LASSO,RF importance,Votes
+temp_c,True,True,True,True,4
+atemp_c,False,True,True,n/a,2
+hum_pct,True,True,True,True,4
+wind_kmh,True,True,True,False,3
+workingday,False,False,False,True,1
+holiday,False,True,True,False,2
+yr,True,True,True,False,3
+hr,True,True,True,True,4
+season,True,True,True,False,3
+weather3,True,True,True,True,4
+weekday,False,True,True,True,3
