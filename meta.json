@@ -1,0 +1,1 @@
+{"ml_feats": ["hr", "season", "weather3", "weekday", "workingday", "holiday", "yr", "temp_c", "hum_pct", "wind_kmh"], "ml_log": false, "best_model": "Gradient Boosting", "best_statistical": "OLS (log, hr x workingday)", "best_ml": "Gradient Boosting"}
