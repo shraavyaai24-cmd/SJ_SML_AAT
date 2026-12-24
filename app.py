@@ -65,6 +65,24 @@ def load_csv(name, **kw):
     return pd.read_csv(p, **kw) if p.exists() else None
 
 
+@st.cache_resource(show_spinner="Training models (first run only, about a minute)...")
+def train_models():
+    """Used when models/ is not deployed: fit the models from train.csv."""
+    import statsmodels.formula.api as smf
+    from sklearn.ensemble import GradientBoostingRegressor, RandomForestRegressor
+    tr = pd.read_csv(ROOT / "train.csv")
+    feats = ["hr", "season", "weather3", "weekday", "workingday", "holiday", "yr",
+             "temp_c", "hum_pct", "wind_kmh"]
+    ols = smf.ols("log_cnt ~ temp_c + hum_pct + wind_kmh + C(hr) * workingday + "
+                  "C(season) + C(weather3) + yr", data=tr).fit()
+    # smaller than the report's forest, to fit in Streamlit Cloud memory
+    rf = RandomForestRegressor(n_estimators=150, min_samples_leaf=3, random_state=42, n_jobs=-1)
+    gb = GradientBoostingRegressor(n_estimators=600, learning_rate=0.05, max_depth=5,
+                                   subsample=0.7, min_samples_leaf=1, random_state=42)
+    return {"meta": {"ml_feats": feats, "ml_log": False}, "ols": ols,
+            "rf": rf.fit(tr[feats], tr["cnt"]), "gb": gb.fit(tr[feats], tr["cnt"])}
+
+
 @st.cache_resource
 def load_models():
     d = ROOT / "models"
@@ -85,7 +103,7 @@ featsel = load_csv("feature_selection_summary.csv", index_col=0)
 coefs = load_csv("coef_table.csv", index_col=0)
 assump = load_csv("assumption_tests.csv", index_col=0)
 boot = load_csv("bootstrap_table.csv", index_col=0)
-models = load_models()
+models = None
 
 if train is None or test is None:
     st.error("train.csv / test.csv not found next to app.py. Run 02_regression.py first.")
@@ -234,8 +252,7 @@ elif page == "Model insights":
 # ------------------------------------------------------------------
 elif page == "Predict demand":
     st.title("Predict demand for given conditions")
-    if models is None:
-        st.warning("models/ folder not found. Re-run 03_phase2.py (it saves the models at the end)."); st.stop()
+    models = load_models() or train_models()
     meta = models["meta"]
     c1, c2, c3 = st.columns(3)
     hour = c1.slider("Hour of day", 0, 23, 8)
@@ -247,13 +264,16 @@ elif page == "Predict demand":
     day_type = c3.selectbox("Day type", ["Working day", "Weekend", "Holiday"])
     yr = c1.selectbox("Year of operation", ["2011 (first year)", "2012 (second year)"], index=1)
 
+    # train.csv may store temp_c as temp * 41; convert real degrees to that scale
+    temp_model = (temp + 8) / 47 * 41 if train["temp_c"].min() >= 0 else temp
+
     def build(hrs):
         wd = 1 if day_type == "Working day" else 0
         return pd.DataFrame({
             "hr": hrs, "season": SEASONS[season], "weather3": WEATHER[weather],
             "weekday": 2 if day_type != "Weekend" else 6, "workingday": wd,
             "holiday": 1 if day_type == "Holiday" else 0, "yr": 1 if yr.startswith("2012") else 0,
-            "temp_c": temp, "hum_pct": float(hum), "wind_kmh": float(wind)})
+            "temp_c": temp_model, "hum_pct": float(hum), "wind_kmh": float(wind)})
 
     def predict_all(X):
         out = {"OLS (log, hr x workingday)": np.clip(np.expm1(models["ols"].predict(X)), 0, None)}
